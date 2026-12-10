@@ -3226,7 +3226,17 @@ const mtHtml = q => (q.mt || []).filter(k => MT[k]).map((k, ix) => { const m = M
   const tb = `<div class="mtlist">${m.r.map(r => `<div class="mtrow"><b>${esc(r[0])}</b>${r.slice(1).map((c, j) => c ? `<div><span class="mth">${esc(m.h[j + 1])}</span>${esc(c)}</div>` : "").join("")}</div>`).join("")}</div>${m.n ? `<p class="mtn">${esc(m.n)}</p>` : ""}`;
   return `<div class="mtbox"><span class="lbl">まとめ表：${esc(m.t)}</span>${tb}</div>`; }).join("");
 
+let PEEK = null;   /* 解説だけ見ている問題（記録には残さない） */
 function quiz() {
+  const _pk = S.i + ":" + S.list[S.i]; if (PEEK !== _pk) PEEK = null;
+  if (!PEEK || S.picked !== null || S.mock) return quiz0();
+  const _q = QI[S.list[S.i]]; S.picked = _q.a; JP = _pk;
+  try { quiz0(); } finally { S.picked = null; }
+  const sm = app.querySelector(".selfmark"); if (sm) sm.remove();
+  const v = app.querySelector(".verdict");
+  if (v) { v.className = "verdict peek"; v.style.background = "rgba(128,128,128,.12)"; v.innerHTML = `<span class="big">👀</span><div><h3>解説だけ表示中</h3><p>正解は「<b>${Array.isArray(_q.a) ? _q.a.map(i => MK[i]).join("・") : MK[_q.a]}</b>」です。この問題は記録に残していません（解いた回数・○×・復習の予定はそのまま）。</p><button type="button" class="btn sub" data-act="unpeek" style="margin-top:6px">やっぱり自分で解く</button></div>`; }
+}
+function quiz0() {
   { const _k = S.i + ":" + S.list[S.i]; if (_k !== LASTK) { JP = null; LASTK = _k; if (S.picked !== null && !S.mock) { S.picked = null; S.sel = []; } } }   /* 開き直した問題は、まっさらな状態から解ける */
   const q = QI[S.list[S.i]]; const f = FIELDS[q.f]; const answered = S.picked !== null;
   const ok = answered && isOk(q, S.picked); const multi = isMulti(q); S.sel = S.sel || [];
@@ -3248,7 +3258,7 @@ function quiz() {
     }).join("")}</div>`;
   if (!answered) {
     out += multi ? `<div class="qnav"><button class="btn" data-act="check" ${S.sel.length === q.a.length ? "" : "disabled"}>答え合わせ（${S.sel.length}/${q.a.length}）</button></div>` : `<div class="kbd">キーボードなら 1〜${q.ch.length} で答えられます</div>`;
-    if (S.i > 0 || pickAt(S.i) !== null) out += `<div class="qnav">${S.i > 0 ? `<button class="btn sub" data-act="prev">前の問題へ</button>` : ""}${pickAt(S.i) !== null ? `<button class="btn sub" data-act="next">解かずに次の問題へ</button>` : ""}</div>`;
+    out += `<div class="qnav">${S.mock ? "" : `<button class="btn sub" data-act="peek">解説だけ見る（記録しない）</button>`}${S.i > 0 ? `<button class="btn sub" data-act="prev">前の問題へ</button>` : ""}${S.i + 1 < S.list.length ? `<button class="btn sub" data-act="next">解かずに次の問題へ</button>` : ""}</div>`;
     out += MyNote.slot(q.id) + `</article>`; app.innerHTML = out; return;
   }
   out += `<div class="verdict ${ok ? "ok" : "ng"}" role="status"><span class="big">${ok ? "○" : "×"}</span><div><h3>${ok ? "正解！" : "ざんねん"}</h3><p>正解は「<b>${multi ? q.a.map(i => MK[i]).join("・") : MK[q.a]}</b>」です</p></div></div>
@@ -3354,7 +3364,7 @@ function resetBar() { const q = QI[S.list[S.i]]; if (!q) return; const d = docum
   app.appendChild(d); }
 
 function pick(v) {
-  if (S.picked !== null) return;
+  if (S.picked !== null || PEEK === S.i + ":" + S.list[S.i]) return;
   const q = QI[S.list[S.i]];
   S.picked = v; S.picks = S.picks || {}; S.picks[S.i] = v; JP = S.i + ":" + q.id; S.sel = []; const ok = isOk(q, v); const r = store.res[q.id] || { n: 0 };
   store.res[q.id] = Object.assign({ ok, n: r.n + 1 }, Rounds.next(store.res[q.id], ok ? "ok" : "ng", true)); S.results = S.results.filter(x => x.id !== q.id); S.results.push({ id: q.id, ok }); SRS.set(q.id, ok ? "ok" : "ng"); saveSes(); save();
@@ -3385,6 +3395,8 @@ const onAct = e => {
   else if (a === "wrong") resumeOr("all:wrong", () => shuffle(wrongIds()), "まちがえた問題");
   else if (a === "review") resumeOr(todayKey(), () => SRS.dueIds(Q.map(q => q.id)), "今日の復習");
   else if (a === "smark") { rate(S.list[S.i], b.dataset.g); render(); }
+  else if (a === "peek") { PEEK = S.i + ":" + S.list[S.i]; render(); const vd = document.querySelector(".verdict"); if (vd && vd.scrollIntoView) vd.scrollIntoView({ block: "start" }); }
+  else if (a === "unpeek") { PEEK = null; JP = null; render(); window.scrollTo(0, 0); }
   else if (a === "unfold") { JP = S.i + ":" + S.list[S.i]; render(); }
   else if (a === "memo") { const ids = MyNote.ids().filter(id => QI[id]); if (ids.length) start(KO.filter(q => ids.includes(q.id)).map(q => q.id), "メモした問題"); }
   else if (a === "resume") { const k = b.dataset.k; if (validSes(k)) resumeOr(k, () => [], ""); }
